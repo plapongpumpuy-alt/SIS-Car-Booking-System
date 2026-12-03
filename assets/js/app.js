@@ -1,3 +1,4 @@
+const APP_VERSION = "v.2026.12.03.1325";
 const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxFDhxfRoLMyLQu7aQjy3eTNGFHvKhgX02Z_BeRaE2RRVZWtNRwTLIXs50JGm1ujAPICA/exec";
 const TELEGRAM_BOT_TOKEN = "8232899917:AAGL6nl13xIF3U6kHNIA0hlnPAo__bALH0c";
 const TELEGRAM_CHAT_ID = "-5435344787";
@@ -139,7 +140,7 @@ window.appState = {
         this.setSyncStatus('syncing');
         const tbody = document.getElementById('dash-tbody');
         if(tbody && (!this.bookings || this.bookings.length === 0)) {
-            tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-gray-500"><i class="fa-solid fa-spinner fa-spin text-3xl mb-3 text-brand-500 block"></i><p>กำลังเชื่อมต่อฐานข้อมูล...</p></td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-gray-500"><i class="fa-solid fa-spinner fa-spin text-3xl mb-3 text-brand-500 block"></i><p>กำลังเชื่อมต่อฐานข้อมูล...</p></td></tr>`;
         }
         
         try {
@@ -585,11 +586,11 @@ window.appState = {
                 };
 
                 activeBookings.push(bookingItem);
+                totalFuel += fuelFee;
 
                 if (isReturned) {
                     returnedList.push(bookingItem);
                     totalMileage += mileageDiff;
-                    totalFuel += fuelFee;
                 } else {
                     inUseList.push(bookingItem);
                 }
@@ -792,51 +793,80 @@ window.appState = {
             html += `<div class="timeline-header ${isToday ? 'text-brand-600 bg-brand-50' : ''}" style="grid-row: 1; grid-column: ${i+2};">${dateStr}</div>`;
         }
 
-        vehicleDB.forEach((car, index) => {
-            const plate = car['ทะเบียนรถ'] || car['Plate'] || 'Unknown';
-            const row = index + 2;
-            html += `<div class="timeline-cell flex items-center justify-center font-bold text-gray-700 bg-gray-50 text-sm whitespace-nowrap" style="grid-row: ${row}; grid-column: 1; z-index: 5;">${plate}</div>`;
-            for(let i=0; i<7; i++) {
-                html += `<div class="timeline-cell relative border-l border-dashed border-gray-200" style="grid-row: ${row}; grid-column: ${i+2}; z-index: 1;"></div>`;
-            }
-        });
-
-        container.innerHTML = html;
-
         const MS_PER_DAY = 1000 * 60 * 60 * 24;
-        let vehicleRowIndex = 1;
 
-        vehicleDB.forEach(car => {
-            const carPlate = car['ทะเบียนรถ'] || car['Plate'];
-            
-            const carBookings = this.bookings.filter(b => {
+        const vehicleRowsData = vehicleDB.map((car, index) => {
+            const carPlate = car['ทะเบียนรถ'] || car['Plate'] || 'Unknown';
+            const row = index + 2;
+
+            const visibleItems = [];
+            (this.bookings || []).forEach(b => {
                 const bPlate = getVal(b, ['plate', 'ทะเบียนรถ', 'ทะเบียน']);
                 let status = getVal(b, ['status', 'สถานะ']).toString().toLowerCase();
-                if (status.includes('reject')) return false; 
-                return bPlate === carPlate;
-            });
+                if (status.includes('reject') || status.includes('ปฏิเสธ')) return;
+                if (bPlate !== carPlate) return;
 
-            carBookings.forEach(b => {
                 let fromRaw = getVal(b, ['fromdate', 'จากวันที่']);
                 let Auto_todate = getVal(b, ['todate', 'ถึงวันที่']);
                 let toRaw = (!Auto_todate || Auto_todate === '-') ? fromRaw : Auto_todate;
-                if(!fromRaw || fromRaw === '-') return;
-                
+                if (!fromRaw || fromRaw === '-') return;
+
                 let bStartYMD = toBangkokYMD(fromRaw);
                 let bEndYMD = toBangkokYMD(toRaw) || bStartYMD;
                 if (!bStartYMD) return;
 
                 let bStart = new Date(bStartYMD + 'T00:00:00');
                 let bEnd = new Date(bEndYMD + 'T00:00:00');
-
                 if (bEnd < start || bStart > end) return;
 
                 let colStartOffset = Math.max(0, Math.floor((bStart - start) / MS_PER_DAY));
                 let colEndOffset = Math.min(6, Math.floor((bEnd - start) / MS_PER_DAY));
                 let span = colEndOffset - colStartOffset + 1;
 
-                let gridColStart = colStartOffset + 2; 
-                let gridRow = vehicleRowIndex + 1; 
+                visibleItems.push({ b, colStartOffset, colEndOffset, span });
+            });
+
+            visibleItems.sort((a, b) => (a.colStartOffset - b.colStartOffset) || (b.span - a.span));
+
+            // จัดแถวซ้อน (Lane Stacking) อัตโนมัติกรณีรถคันเดิมวิ่งหลายคิวในวัน/สัปดาห์เดียวกัน
+            const laneEnds = [];
+            visibleItems.forEach(item => {
+                let assignedLane = -1;
+                for (let l = 0; l < laneEnds.length; l++) {
+                    if (laneEnds[l] < item.colStartOffset) {
+                        assignedLane = l;
+                        laneEnds[l] = item.colEndOffset;
+                        break;
+                    }
+                }
+                if (assignedLane === -1) {
+                    assignedLane = laneEnds.length;
+                    laneEnds.push(item.colEndOffset);
+                }
+                item.lane = assignedLane;
+            });
+
+            const totalLanes = Math.max(1, laneEnds.length);
+            const rowMinHeight = totalLanes > 1 ? (16 + totalLanes * 44) : 60;
+
+            return { carPlate, row, visibleItems, rowMinHeight };
+        });
+
+        vehicleRowsData.forEach(vRow => {
+            html += `<div class="timeline-cell flex items-center justify-center font-bold text-gray-700 bg-gray-50 text-sm whitespace-nowrap" style="grid-row: ${vRow.row}; grid-column: 1; min-height: ${vRow.rowMinHeight}px; z-index: 5;">${vRow.carPlate}</div>`;
+            for(let i=0; i<7; i++) {
+                html += `<div class="timeline-cell relative border-l border-dashed border-gray-200" style="grid-row: ${vRow.row}; grid-column: ${i+2}; min-height: ${vRow.rowMinHeight}px; z-index: 1;"></div>`;
+            }
+        });
+
+        container.innerHTML = html;
+
+        vehicleRowsData.forEach(vRow => {
+            const carPlate = vRow.carPlate;
+            vRow.visibleItems.forEach(item => {
+                const b = item.b;
+                let gridColStart = item.colStartOffset + 2; 
+                let gridRow = vRow.row; 
 
                 let status = getVal(b, ['status', 'สถานะ']).toString().toLowerCase();
                 let statusClass = 'status-pending';
@@ -851,12 +881,16 @@ window.appState = {
 
                 let bar = document.createElement('div');
                 bar.className = `timeline-bar ${statusClass} cursor-pointer hover:shadow-md hover:brightness-95 transition group select-none`;
-                bar.style.gridColumn = `${gridColStart} / span ${span}`;
+                bar.style.gridColumn = `${gridColStart} / span ${item.span}`;
                 bar.style.gridRow = `${gridRow}`;
-                bar.style.left = '4px';
-                bar.style.right = '4px';
-                bar.style.position = 'relative'; 
-                bar.style.marginTop = '10px';
+                bar.style.position = 'relative';
+                bar.style.top = '0px';
+                bar.style.left = '0px';
+                bar.style.right = 'auto';
+                bar.style.marginLeft = '4px';
+                bar.style.marginRight = '4px';
+                bar.style.marginTop = `${10 + item.lane * 44}px`;
+                bar.style.alignSelf = 'start';
                 bar.style.zIndex = '10'; // Ensure it sits above the cells
                 
                 const titleAction = isCompleted ? 'คลิกเพื่อดูใบใช้รถ (PDF)' : 'คลิกเพื่อบันทึกคืนรถ';
@@ -888,7 +922,6 @@ window.appState = {
                 
                 container.appendChild(bar);
             });
-            vehicleRowIndex++;
         });
     }
 };
@@ -2020,9 +2053,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     submitModal.classList.add('hidden');
                     alert(`✅ ส่งคำขอจองรถสำเร็จ!\nระบบได้บันทึกข้อมูลและส่งแจ้งเตือนไปยังผู้ดูแลเรียบร้อยแล้ว`);
-                    bookingForm.reset();
-                    document.getElementById('user-info-card').classList.add('hidden');
-                    document.getElementById('car-info-card').classList.add('hidden');
+                    resetBookingFormUI();
                     appState.fetchBookings(); // Sync silently in background
                 } else {
                     submitModal.classList.add('hidden');
@@ -2062,6 +2093,22 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     ['purpose', 'dest', 'booking-fuel-fee'].forEach(id => document.getElementById(id)?.addEventListener('input', updatePreview));
+
+    function resetBookingFormUI() {
+        if (bookingForm) bookingForm.reset();
+        document.getElementById('user-info-card')?.classList.add('hidden');
+        document.getElementById('car-info-card')?.classList.add('hidden');
+        document.getElementById('dt-error')?.classList.add('hidden');
+        document.getElementById('pv-fuel-container')?.classList.add('hidden');
+        ['pv-user', 'pv-email', 'pv-start', 'pv-end', 'pv-days', 'pv-purpose', 'pv-dest', 'pv-fuel', 'pv-plate', 'pv-model'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = '-';
+        });
+    }
+
+    document.getElementById('btn-reset')?.addEventListener('click', () => {
+        resetBookingFormUI();
+    });
 
     function updatePreview() {
         const uIdx = document.getElementById('req-user').value;
@@ -2134,7 +2181,8 @@ window.generateDailySummaryText = function(isHtml) {
         const inUseLines = data.inUseList.length > 0 
             ? data.inUseList.map(item => {
                 const u = item.user.includes('@') ? item.user.split('@')[0] : item.user;
-                return `• <b>${item.plate}</b>: ${u} - ${item.dest} (${item.purpose})`;
+                const fuelText = item.fuelFee > 0 ? ` [เติมน้ำมัน ${item.fuelFee.toLocaleString()} บ.]` : '';
+                return `• <b>${item.plate}</b>: ${u} - ${item.dest} (${item.purpose})${fuelText}`;
               }).join('\n')
             : '• ไม่มีรถที่กำลังปฏิบัติงาน';
 
@@ -2164,7 +2212,8 @@ window.generateDailySummaryText = function(isHtml) {
         const inUseLines = data.inUseList.length > 0 
             ? data.inUseList.map(item => {
                 const u = item.user.includes('@') ? item.user.split('@')[0] : item.user;
-                return `• ${item.plate}: ${u} - ${item.dest} (${item.purpose})`;
+                const fuelText = item.fuelFee > 0 ? ` [เติมน้ำมัน ${item.fuelFee.toLocaleString()} บ.]` : '';
+                return `• ${item.plate}: ${u} - ${item.dest} (${item.purpose})${fuelText}`;
               }).join('\n')
             : '• ไม่มีรถที่กำลังปฏิบัติงาน';
 
@@ -2255,12 +2304,13 @@ window.openDailySummaryModal = function() {
             html += `
                 <div class="p-3 bg-amber-50/50 border border-amber-200/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
                             <span class="font-bold text-sky-900 px-2 py-0.5 bg-white border border-sky-200 rounded font-mono text-xs">${item.plate}</span>
                             ${item.carModel ? `<span class="text-xs text-gray-600 font-medium">${item.carModel}</span>` : ''}
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${item.status.includes('approve') ? 'bg-emerald-100 text-emerald-700' : 'bg-yellow-100 text-yellow-800'}">
                                 ${item.status.includes('approve') ? 'อนุมัติแล้ว' : 'รออนุมัติ'}
                             </span>
+                            ${item.fuelFee > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200"><i class="fa-solid fa-gas-pump mr-0.5"></i>${item.fuelFee.toLocaleString()} บ.</span>` : ''}
                         </div>
                         <p class="text-xs text-gray-700 mt-1">
                             <i class="fa-solid fa-user text-gray-400 mr-1"></i><b>${userName}</b>

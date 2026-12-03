@@ -57,3 +57,8 @@
   - Integrated auto-population in Vehicle Usage Slip (`#slip-modal`) and accounting email draft.
   - Added fuel expense display badges on Dashboard table and daily fuel total calculation in Daily Fleet Summary widget / Telegram report.
   - Enhanced Google Apps Script (`Code.gs`) with `ensureFuelColumn(ss)` and `createFuelColumn()` for automatic column creation and synchronization for `ค่าน้ำมัน` in `ตารางบันทึกการใช้รถ`.
+- Code Audit Polish & Version Sync (`v.2026.12.03.1325` - 2026-12-03 13:25):
+  - Wired `#btn-reset` ("ล้างข้อมูล") and post-submit `resetBookingFormUI()` to reset all form fields, info cards, and `#pv-*` Live Preview elements.
+  - Implemented interval lane-stacking in `renderTimeline()` so multiple trips on the same vehicle within the same day/week stack cleanly without overlapping.
+  - Included fuel expenses (`fuelFee`) from active/in-use trips in Daily Fleet Summary `totalFuel` and added fuel badges to active trip items and Telegram/clipboard summaries.
+  - Fixed initial loading `colspan="8"` in `fetchAllData()`, added version footer & updated cache-busting query parameters across `index.html`, `app.js`, and `Code.gs`.

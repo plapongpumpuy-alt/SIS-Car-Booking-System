@@ -1,12 +1,22 @@
 # SIS Car Booking System
-**Version:** v.2026.10.29.1615
-**Last Updated:** 2026-10-29 16:15:00+07:00
+**Version:** v.2026.12.03.1325
+**Last Updated:** 2026-12-03 13:25:00+07:00
 **Live Website (GitHub Pages):** [https://plapongpumpuy-alt.github.io/SIS-Car-Booking-System/](https://plapongpumpuy-alt.github.io/SIS-Car-Booking-System/)
 
 ## Overview
 Welcome to the SIS Car Booking System. This document serves as the main user manual and work log.
 
 ## Work Log / Changelog
+- **2026-12-03 13:25**: Code Audit Fixes, Multi-Lane Timeline Stacking & Version Sync (`v.2026.12.03.1325`):
+  - **Booking Form Reset (`#btn-reset` & `resetBookingFormUI`)**:
+    - Wired event listener for the "ล้างข้อมูล" button and post-submit cleanup to reset form inputs, hide employee/vehicle info cards, clear validation alerts, and reset all Live Preview (`#pv-*`) fields cleanly.
+  - **7-Day Vehicle Calendar Multi-Lane Stacking (`renderTimeline`)**:
+    - Implemented automatic interval lane packing so multiple trips for the same vehicle on the same day/week (e.g., returned morning trip + afternoon trip) stack vertically in separate lanes with dynamic row height instead of overlapping.
+  - **Daily Fleet Summary Fuel Aggregation**:
+    - Included pre-recorded fuel expenses (`fuelFee`) from active/in-use trips in `totalFuel` alongside returned trips, and displayed fuel badges on active trip cards and Telegram/clipboard daily reports.
+  - **Dashboard Table & Version Metadata**:
+    - Fixed initial loading placeholder to `colspan="8"` in `fetchAllData()` to match the 8-column dashboard layout.
+    - Synchronized version `v.2026.12.03.1325` across `index.html` (title, footer, asset cache-busting query strings), `assets/js/app.js`, `google-apps-script/Code.gs`, `README.md`, and `.agents/AGENTS.md`.
 - **2026-10-29 16:15**: Added Dedicated Fuel Column (`ค่าน้ำมัน`) to Dashboard Table & Auto-Creation in Google Sheets:
   - **Web Dashboard Table (`#dash-tbody`)**:
     - Added dedicated table column header `⛽ ค่าน้ำมัน` in the main requests table.
@@ -120,9 +130,11 @@ Welcome to the SIS Car Booking System. This document serves as the main user man
 1. Navigate to the project folder: `e:\Project\SIS Car Booking System\`
 2. Double-click the `index.html` file to open it in your preferred web browser (Google Chrome, Microsoft Edge, Safari, etc.).
 
-### Features
-- **Booking Form:** Select user, travel dates, and vehicle from the synchronized database.
-- **Auto-calculation:** Number of travel days is calculated automatically.
-- **Live Preview:** See your booking summary update in real-time as you type or select.
-- **Validation:** Ensures date correctness (no past dates, end date must be after start date).
-- **Backend Integration:** Saves booking records directly into the Google Sheets database (`ตารางบันทึกการใช้รถ`).
+### Features (คู่มือฟีเจอร์หลักทั้ง 5 แท็บ)
+- **1. แบบฟอร์มการจอง (`แบบฟอร์มการจอง`):** เลือกชื่อพนักงานและทะเบียนรถ (โหลดเร็วทันที 0ms จาก Local Cache + ซิงค์ข้อมูลเบื้องหลัง), คำนวณจำนวนวันอัตโนมัติ, ระบุเลขไมล์ออก/ค่าน้ำมันล่วงหน้าได้, แสดงสรุป Live Preview แบบเรียลไทม์, ป้องกันการจองรถซ้ำทั้งหน้าเว็บและหลังบ้าน พร้อมส่งแจ้งเตือนปุ่มอนุมัติ/ปฏิเสธเข้า Telegram Bot
+- **2. แดชบอร์ดจัดการ (`แดชบอร์ดจัดการ`):**
+  - **สรุปการใช้รถรายวัน (Daily Fleet Summary):** เลือกดูข้อมูลรายวัน แสดงการ์ดสถานะรถใช้งาน/คืนแล้ว/รถว่าง/ระยะทางรวม พร้อมออกรายงานสรุปคัดลอกข้อความหรือส่งเข้ากลุ่ม Telegram ได้ในคลิกเดียว
+  - **ตารางคำขอและใบเบิกค่าใช้จ่าย (A4 PDF):** ค้นหาและกรองตามสถานะ แสดงคอลัมน์ค่าน้ำมัน กดบันทึกคืนรถ (เลขไมล์ออก-เข้า, ค่าน้ำมัน, ค่าทางด่วน) และคลิกที่แถวเพื่อพิมพ์/ดาวน์โหลด PDF **ใบขอใช้รถยนต์และบันทึกการเดินทาง** พร้อมส่งอีเมลหาฝ่ายบัญชี (`sisintegration005@gmail.com`)
+- **3. ปฏิทินการใช้รถ (`ปฏิทินการใช้รถ`):** ตารางคิวรถ 7 วัน รองรับการแสดงหลายคิวในวันเดียวกันแบบไม่ซ้อนทับ คลิกที่แถบการจองเพื่อบันทึกคืนรถหรือดูใบรายงาน PDF ได้ทันที
+- **4. งานซ่อมบำรุง (`งานซ่อมบำรุง`):** บันทึกและติดตามประวัติการเช็คระยะ เปลี่ยนถ่ายของเหลว เปลี่ยนอะไหล่/ยาง คำนวณยอดค่าซ่อมสะสม และแจ้งเตือนเข้า Telegram อัตโนมัติ
+- **5. ภาษี & ประกันภัย (`ภาษี & ประกัน`):** ติดตามวันหมดอายุป้ายภาษีประจำปี, พ.ร.บ., และประกันภัยภาคสมัครใจ แยกสีแจ้งเตือนอัตโนมัติ พร้อมระบบบันทึกต่ออายุ (+1 ปีอัตโนมัติ)
