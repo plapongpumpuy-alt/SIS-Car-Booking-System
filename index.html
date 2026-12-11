@@ -455,6 +455,7 @@
                                 <th class="p-4 font-semibold">อู่ / ศูนย์บริการ</th>
                                 <th class="p-4 font-semibold text-right">ค่าใช้จ่าย (บาท)</th>
                                 <th class="p-4 font-semibold text-center">สถานะ</th>
+                                <th class="p-4 font-semibold text-center">รูปภาพ</th>
                                 <th class="p-4 font-semibold">ผู้ส่งซ่อม / บันทึก</th>
                             </tr>
                         </thead>
@@ -1051,6 +1052,20 @@
                     </div>
                 </div>
 
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1 flex items-center justify-between">
+                        <span><i class="fa-solid fa-camera text-brand-600 mr-1"></i> แนบรูปภาพงานซ่อม / ใบเสร็จ</span>
+                        <span class="text-[11px] font-normal text-gray-400">สูงสุด 5 รูป (เก็บลง Google Drive โฟลเดอร์ รูปงานซ่อม)</span>
+                    </label>
+                    <label for="maint-photos" class="flex flex-col items-center justify-center w-full py-4 px-3 border-2 border-dashed border-gray-300 hover:border-brand-500 rounded-xl cursor-pointer bg-slate-50 hover:bg-brand-50/40 transition">
+                        <i class="fa-solid fa-cloud-arrow-up text-2xl text-brand-500 mb-1"></i>
+                        <span class="text-xs font-medium text-gray-700">คลิกเพื่อเลือกรูปภาพ หรือถ่ายรูปจากมือถือ</span>
+                        <span class="text-[11px] text-gray-400 mt-0.5">รองรับ JPG, PNG, WEBP (บีบอัดขนาดอัตโนมัติ)</span>
+                        <input type="file" id="maint-photos" accept="image/*" multiple class="hidden" onchange="handleMaintenancePhotoSelect(event)">
+                    </label>
+                    <div id="maint-photo-preview" class="mt-2.5 grid grid-cols-3 sm:grid-cols-5 gap-2 hidden"></div>
+                </div>
+
                 <div class="pt-4 border-t border-gray-200 flex justify-end gap-3">
                     <button type="button" onclick="closeMaintenanceModal()" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-medium rounded-lg transition">
                         ยกเลิก
@@ -1193,11 +1208,39 @@
         </div>
     </div>
 
+    <!-- Maintenance Photo Gallery Modal -->
+    <div id="maint-photo-modal" class="fixed inset-0 bg-slate-900 bg-opacity-75 z-[120] hidden items-center justify-center backdrop-blur-sm transition-opacity opacity-0 p-4 overflow-y-auto" onclick="if(event.target===this) closeMaintenancePhotoModal()">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full my-auto overflow-hidden flex flex-col border border-gray-100 max-h-[90vh]">
+            <div class="p-4 sm:px-6 bg-slate-900 text-white flex justify-between items-center shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-sky-500 flex items-center justify-center text-white shadow">
+                        <i class="fa-solid fa-images text-sm"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold" id="maint-photo-modal-title">รูปภาพงานซ่อมบำรุง</h3>
+                        <p class="text-xs text-slate-300" id="maint-photo-modal-sub">จัดเก็บใน Google Drive (โฟลเดอร์ รูปงานซ่อม)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeMaintenancePhotoModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+            <div id="maint-photo-modal-body" class="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50">
+                <!-- Populated via JS -->
+            </div>
+            <div class="p-3.5 bg-gray-50 border-t border-gray-200 flex justify-end shrink-0">
+                <button type="button" onclick="closeMaintenancePhotoModal()" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium rounded-lg text-xs sm:text-sm transition">
+                    ปิดหน้าต่าง
+                </button>
+            </div>
+        </div>
+    </div>
+
     <footer class="py-4 text-center text-xs text-slate-400 border-t border-slate-200/70 bg-white/60 mt-auto">
-        SIS Car Booking System <span class="font-mono font-medium text-slate-500">v.2026.12.03.1325</span> — บริษัท เอสไอเอส อินติเกรชั่น จำกัด (SIS Integration Co.,Ltd.)
+        SIS Car Booking System <span class="font-mono font-medium text-slate-500">v.2026.12.11.0905</span> — บริษัท เอสไอเอส อินติเกรชั่น จำกัด (SIS Integration Co.,Ltd.)
     </footer>
 
-    <script src="assets/js/utils.js?v=202612031325"></script>
-    <script src="assets/js/app.js?v=202612031325"></script>
+    <script src="assets/js/utils.js?v=202612110905"></script>
+    <script src="assets/js/app.js?v=202612110905"></script>
 </body>
 </html>

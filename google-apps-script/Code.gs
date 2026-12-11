@@ -1,12 +1,13 @@
 // =================================================================
 // ระบบหลังบ้าน SIS Car Booking System (Google Apps Script)
-// Version: v.2026.12.03.1325
+// Version: v.2026.12.11.0905
 // =================================================================
 
-// 1. ตั้งค่า Telegram Bot และ Webhook
+// 1. ตั้งค่า Telegram Bot, Webhook และ Google Drive Folder
 var TELEGRAM_TOKEN = "8232899917:AAGL6nl13xIF3U6kHNIA0hlnPAo__bALH0c";
 var TELEGRAM_CHAT_ID = "-5435344787";
 var WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxFDhxfRoLMyLQu7aQjy3eTNGFHvKhgX02Z_BeRaE2RRVZWtNRwTLIXs50JGm1ujAPICA/exec";
+var MAINT_PHOTO_FOLDER_ID = "1QLZG8FrN-IJS5Os4otwUDLYhPxarfho1";
 
 // Master Data ค่าเริ่มต้นสำหรับกรณีเปิดใช้งานชีตใหม่
 var DEFAULT_TAX_ROWS = [
@@ -21,9 +22,9 @@ var DEFAULT_TAX_ROWS = [
 ];
 
 var DEFAULT_MAINT_ROWS = [
-  ["MNT-202609-001", "2026-09-10", "1ฒม3823", "เช็คระยะตามรอบ", "เปลี่ยนถ่ายน้ำมันเครื่อง สังเคราะห์แท้ + ไส้กรองน้ำมันเครื่อง", 95000, 105000, "ศูนย์ Isuzu ตรีเพชร", 2450, "นาย วิษณุ วงษ์คำ", "เสร็จสิ้น", "RC-69021"],
-  ["MNT-202609-002", "2026-09-12", "3ฒจ4298", "เปลี่ยนอะไหล่", "สลับยาง ถ่วงล้อ 4 เส้น + ตั้งศูนย์", 48200, 58200, "B-Quik สาขามีนบุรี", 850, "นาย วันจักรี เนียมพุ่มพวง", "เสร็จสิ้น", "BQ-8812"],
-  ["MNT-202609-003", "2026-09-15", "4ขข7395", "เช็คระยะตามรอบ", "เช็คระยะ 40,000 กม. เปลี่ยนน้ำมันเบรก และกรองแอร์ PM2.5", 41200, 51200, "ศูนย์ Honda สุขาภิบาล 3", 3890, "นาย สมคิด เอี่ยมสำอางค์", "เสร็จสิ้น", "HD-44390"]
+  ["MNT-202609-001", "2026-09-10", "1ฒม3823", "เช็คระยะตามรอบ", "เปลี่ยนถ่ายน้ำมันเครื่อง สังเคราะห์แท้ + ไส้กรองน้ำมันเครื่อง", 95000, 105000, "ศูนย์ Isuzu ตรีเพชร", 2450, "นาย วิษณุ วงษ์คำ", "เสร็จสิ้น", "RC-69021", ""],
+  ["MNT-202609-002", "2026-09-12", "3ฒจ4298", "เปลี่ยนอะไหล่", "สลับยาง ถ่วงล้อ 4 เส้น + ตั้งศูนย์", 48200, 58200, "B-Quik สาขามีนบุรี", 850, "นาย วันจักรี เนียมพุ่มพวง", "เสร็จสิ้น", "BQ-8812", ""],
+  ["MNT-202609-003", "2026-09-15", "4ขข7395", "เช็คระยะตามรอบ", "เช็คระยะ 40,000 กม. เปลี่ยนน้ำมันเบรก และกรองแอร์ PM2.5", 41200, 51200, "ศูนย์ Honda สุขาภิบาล 3", 3890, "นาย สมคิด เอี่ยมสำอางค์", "เสร็จสิ้น", "HD-44390", ""]
 ];
 
 // =================================================================
@@ -32,6 +33,7 @@ var DEFAULT_MAINT_ROWS = [
 function doGet(e) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ensureFuelColumn(ss);
+  ensureMaintenancePhotoColumn(ss);
   
   if (e.parameter && e.parameter.action === 'get_all') {
     var historyData = getSheetData(ss, "ตารางบันทึกการใช้รถ", true);
@@ -39,7 +41,7 @@ function doGet(e) {
     var carsData = getSheetData(ss, "ฐานข้อมูลรถ", false);
     var maintData = getOrCreateSheet(ss, "ประวัติซ่อมบำรุง", [
       "รหัสรายการ", "วันที่เข้าซ่อม", "ทะเบียนรถ", "ประเภทงาน", "รายการซ่อม/เช็คระยะ", 
-      "เลขไมล์เข้าซ่อม", "เลขไมล์รอบถัดไป", "อู่หรือศูนย์บริการ", "ค่าใช้จ่าย", "ผู้ส่งซ่อม", "สถานะ", "หมายเหตุ/เลขที่ใบเสร็จ"
+      "เลขไมล์เข้าซ่อม", "เลขไมล์รอบถัดไป", "อู่หรือศูนย์บริการ", "ค่าใช้จ่าย", "ผู้ส่งซ่อม", "สถานะ", "หมายเหตุ/เลขที่ใบเสร็จ", "รูปภาพประกอบ"
     ], DEFAULT_MAINT_ROWS);
     var taxData = getOrCreateSheet(ss, "ประกันและภาษีรถ", [
       "ทะเบียนรถ", "รุ่น", "ผู้ดูแล", "วันหมดอายุภาษี", "วันหมดอายุพรบ", "วันหมดอายุประกัน", 
@@ -66,7 +68,7 @@ function doGet(e) {
   if (e.parameter && e.parameter.action === 'get_maintenance') {
     var mData = getOrCreateSheet(ss, "ประวัติซ่อมบำรุง", [
       "รหัสรายการ", "วันที่เข้าซ่อม", "ทะเบียนรถ", "ประเภทงาน", "รายการซ่อม/เช็คระยะ", 
-      "เลขไมล์เข้าซ่อม", "เลขไมล์รอบถัดไป", "อู่หรือศูนย์บริการ", "ค่าใช้จ่าย", "ผู้ส่งซ่อม", "สถานะ", "หมายเหตุ/เลขที่ใบเสร็จ"
+      "เลขไมล์เข้าซ่อม", "เลขไมล์รอบถัดไป", "อู่หรือศูนย์บริการ", "ค่าใช้จ่าย", "ผู้ส่งซ่อม", "สถานะ", "หมายเหตุ/เลขที่ใบเสร็จ", "รูปภาพประกอบ"
     ], DEFAULT_MAINT_ROWS);
     return ContentService.createTextOutput(JSON.stringify({
       status: 'success', 
@@ -153,6 +155,58 @@ function createFuelColumn() {
   ensureFuelColumn(ss);
 }
 
+// ตรวจสอบและสร้างคอลัมน์ "รูปภาพประกอบ" ในชีต "ประวัติซ่อมบำรุง" อัตโนมัติหากยังไม่มี
+function ensureMaintenancePhotoColumn(ss) {
+  try {
+    if (!ss) ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName("ประวัติซ่อมบำรุง");
+    if (!sheet) return;
+    var lastCol = sheet.getLastColumn();
+    if (lastCol < 1) return;
+    var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    if (headers.indexOf("รูปภาพประกอบ") === -1) {
+      sheet.getRange(1, lastCol + 1).setValue("รูปภาพประกอบ").setFontWeight("bold").setBackground("#f1f5f9");
+    }
+  } catch(e) {
+    console.warn("ensureMaintenancePhotoColumn error:", e);
+  }
+}
+
+// อัปโหลดรูปภาพงานซ่อมบำรุงไปยัง Google Drive โฟลเดอร์ "รูปงานซ่อม"
+function uploadMaintenancePhotos(images, mId, plate) {
+  var urls = [];
+  if (!images || !images.length) return urls;
+  var folder = DriveApp.getFolderById(MAINT_PHOTO_FOLDER_ID);
+  var safePlate = (plate || "CAR").toString().replace(/[^\wก-๙-]/g, "");
+
+  for (var i = 0; i < images.length; i++) {
+    var img = images[i];
+    if (!img || !img.base64) continue;
+    try {
+      var mimeType = img.mimeType || "image/jpeg";
+      var ext = ".jpg";
+      if (mimeType.indexOf("png") !== -1) ext = ".png";
+      else if (mimeType.indexOf("webp") !== -1) ext = ".webp";
+
+      var fileName = mId + "_" + safePlate + "_" + (i + 1) + ext;
+      var bytes = Utilities.base64Decode(img.base64);
+      var blob = Utilities.newBlob(bytes, mimeType, fileName);
+      var file = folder.createFile(blob);
+
+      try {
+        file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      } catch (shareErr) {
+        Logger.log("Share permission warning: " + shareErr);
+      }
+
+      urls.push("https://drive.google.com/file/d/" + file.getId() + "/view");
+    } catch (uploadErr) {
+      Logger.log("Photo upload error [" + i + "]: " + uploadErr);
+    }
+  }
+  return urls;
+}
+
 // Helper แปลงวันที่ให้อยู่ในฟอร์แมต YYYY-MM-DD ตามเขตเวลาประเทศไทย
 function formatBangkokYMD(val) {
   if (!val) return "";
@@ -214,13 +268,22 @@ function doPost(e) {
     if (!maintSheet) {
       getOrCreateSheet(ss, "ประวัติซ่อมบำรุง", [
         "รหัสรายการ", "วันที่เข้าซ่อม", "ทะเบียนรถ", "ประเภทงาน", "รายการซ่อม/เช็คระยะ", 
-        "เลขไมล์เข้าซ่อม", "เลขไมล์รอบถัดไป", "อู่หรือศูนย์บริการ", "ค่าใช้จ่าย", "ผู้ส่งซ่อม", "สถานะ", "หมายเหตุ/เลขที่ใบเสร็จ"
+        "เลขไมล์เข้าซ่อม", "เลขไมล์รอบถัดไป", "อู่หรือศูนย์บริการ", "ค่าใช้จ่าย", "ผู้ส่งซ่อม", "สถานะ", "หมายเหตุ/เลขที่ใบเสร็จ", "รูปภาพประกอบ"
       ], DEFAULT_MAINT_ROWS);
       maintSheet = ss.getSheetByName("ประวัติซ่อมบำรุง");
     }
+    ensureMaintenancePhotoColumn(ss);
     
     var mHeaders = maintSheet.getRange(1, 1, 1, maintSheet.getLastColumn()).getValues()[0];
     var mId = payload.id || ("MNT-" + Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyyMMdd-HHmm"));
+
+    // อัปโหลดรูปภาพเข้า Google Drive โฟลเดอร์รูปงานซ่อม (ถ้ามี)
+    var uploadedUrls = [];
+    if (payload.images && payload.images.length > 0) {
+      uploadedUrls = uploadMaintenancePhotos(payload.images, mId, payload.plate);
+    }
+    var photoUrlsStr = uploadedUrls.join("\n");
+
     var newMaintRow = [];
     for (var mi = 0; mi < mHeaders.length; mi++) {
       var mh = mHeaders[mi].toString().trim();
@@ -236,12 +299,19 @@ function doPost(e) {
       else if (mh === "ผู้ส่งซ่อม") newMaintRow.push(payload.requester || "");
       else if (mh === "สถานะ") newMaintRow.push(payload.status || "เสร็จสิ้น");
       else if (mh === "หมายเหตุ/เลขที่ใบเสร็จ") newMaintRow.push(payload.notes || "");
+      else if (mh === "รูปภาพประกอบ") newMaintRow.push(photoUrlsStr);
       else newMaintRow.push("");
     }
     maintSheet.appendRow(newMaintRow);
     
     // ส่ง Telegram แจ้งเตือนงานซ่อม
     var costNum = Number(payload.cost || 0);
+    var photoLine = "";
+    if (uploadedUrls.length > 0) {
+      photoLine = "\n📷 <b>รูปภาพประกอบ (" + uploadedUrls.length + " รูป):</b>\n" + uploadedUrls.map(function(u, idx) {
+        return "• <a href=\"" + u + "\">ดูรูปที่ " + (idx + 1) + "</a>";
+      }).join("\n");
+    }
     var maintMsg = "🔧 <b>บันทึกงานซ่อมบำรุงยานพาหนะ</b>\n\n" +
                    "🚙 <b>ทะเบียนรถ:</b> " + (payload.plate || "-") + "\n" +
                    "📅 <b>วันที่:</b> " + (payload.serviceDate || "-") + "\n" +
@@ -251,10 +321,10 @@ function doPost(e) {
                    "🏢 <b>อู่/ศูนย์บริการ:</b> " + (payload.garage || "-") + "\n" +
                    "💰 <b>ค่าใช้จ่าย:</b> " + (costNum > 0 ? costNum.toLocaleString() + " บาท" : "0 บาท") + "\n" +
                    "👤 <b>ผู้บันทึก/ส่งซ่อม:</b> " + (payload.requester || "-") + "\n" +
-                   "📌 <b>สถานะ:</b> " + (payload.status || "เสร็จสิ้น");
+                   "📌 <b>สถานะ:</b> " + (payload.status || "เสร็จสิ้น") + photoLine;
     sendTelegram(maintMsg);
     
-    return ContentService.createTextOutput(JSON.stringify({ status: "success", id: mId }))
+    return ContentService.createTextOutput(JSON.stringify({ status: "success", id: mId, imageUrls: uploadedUrls }))
       .setMimeType(ContentService.MimeType.JSON);
   }
 

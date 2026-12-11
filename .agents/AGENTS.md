@@ -62,3 +62,6 @@
   - Implemented interval lane-stacking in `renderTimeline()` so multiple trips on the same vehicle within the same day/week stack cleanly without overlapping.
   - Included fuel expenses (`fuelFee`) from active/in-use trips in Daily Fleet Summary `totalFuel` and added fuel badges to active trip items and Telegram/clipboard summaries.
   - Fixed initial loading `colspan="8"` in `fetchAllData()`, added version footer & updated cache-busting query parameters across `index.html`, `app.js`, and `Code.gs`.
+- Maintenance History Photo Upload & Google Drive Integration (`v.2026.12.11.0905` - 2026-12-11 09:05):
+  - Added multi-image upload (up to 5 photos, client-side `<canvas>` compression) in `#maint-modal`, `รูปภาพ` column in `#view-maint`, and `#maint-photo-modal` gallery viewer.
+  - Extended `Code.gs` with `MAINT_PHOTO_FOLDER_ID = "1QLZG8FrN-IJS5Os4otwUDLYhPxarfho1"` (`Car booking program > รูปงานซ่อม`), `ensureMaintenancePhotoColumn()`, `uploadMaintenancePhotos()`, and photo links in Telegram maintenance alerts.

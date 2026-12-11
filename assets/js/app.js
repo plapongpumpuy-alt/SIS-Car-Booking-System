@@ -1,4 +1,4 @@
-const APP_VERSION = "v.2026.12.03.1325";
+const APP_VERSION = "v.2026.12.11.0905";
 const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxFDhxfRoLMyLQu7aQjy3eTNGFHvKhgX02Z_BeRaE2RRVZWtNRwTLIXs50JGm1ujAPICA/exec";
 const TELEGRAM_BOT_TOKEN = "8232899917:AAGL6nl13xIF3U6kHNIA0hlnPAo__bALH0c";
 const TELEGRAM_CHAT_ID = "-5435344787";
@@ -333,7 +333,7 @@ window.appState = {
         if (kpiPending) kpiPending.textContent = pendingCount;
 
         if (list.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-gray-400"><i class="fa-solid fa-wrench text-3xl mb-2 block text-gray-300"></i>ไม่มีรายการซ่อมบำรุงที่ตรงกับเงื่อนไข</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="10" class="p-8 text-center text-gray-400"><i class="fa-solid fa-wrench text-3xl mb-2 block text-gray-300"></i>ไม่มีรายการซ่อมบำรุงที่ตรงกับเงื่อนไข</td></tr>`;
             return;
         }
 
@@ -361,6 +361,20 @@ window.appState = {
             const req = m['ผู้ส่งซ่อม'] || m['requester'] || '-';
             const status = m['สถานะ'] || m['status'] || 'เสร็จสิ้น';
             const note = m['หมายเหตุ/เลขที่ใบเสร็จ'] || m['notes'] || '';
+            const rawPhotos = (m['รูปภาพประกอบ'] || m['photos'] || m['images'] || '').toString().trim();
+            const photoUrls = rawPhotos
+                ? rawPhotos.split(/[\n,]+/).map(u => u.trim()).filter(u => u.startsWith('http') || u.startsWith('data:image'))
+                : [];
+
+            let photoCellHtml = '<span class="text-gray-300 text-xs">-</span>';
+            if (photoUrls.length > 0) {
+                const encodedUrls = encodeURIComponent(JSON.stringify(photoUrls));
+                const encodedTitle = encodeURIComponent(`${plate} • ${dateStr} (${cat})`);
+                photoCellHtml = `
+                    <button type="button" onclick="openMaintenancePhotoModal('${encodedUrls}', '${encodedTitle}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 rounded-lg text-xs font-semibold transition shadow-sm whitespace-nowrap" title="คลิกเพื่อดูรูปภาพงานซ่อม">
+                        <i class="fa-solid fa-images"></i> ${photoUrls.length} รูป
+                    </button>`;
+            }
 
             let statusBadge = '<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">เสร็จสิ้น</span>';
             if (status.includes('กำลังซ่อม') || status.includes('Progress')) {
@@ -386,6 +400,7 @@ window.appState = {
                 <td class="p-4 text-gray-700">${garage}</td>
                 <td class="p-4 text-right font-mono font-bold text-gray-900 whitespace-nowrap">${costFormatted}</td>
                 <td class="p-4 text-center whitespace-nowrap">${statusBadge}</td>
+                <td class="p-4 text-center whitespace-nowrap">${photoCellHtml}</td>
                 <td class="p-4 text-gray-600 text-xs">${req}</td>
             </tr>`;
         });
@@ -1535,6 +1550,142 @@ function initLocalCache() {
 }
 
 // --- Modal Handlers for Maintenance & Tax/Insurance ---
+let pendingMaintPhotos = []; // [{ name, mimeType, base64, dataUrl }]
+
+function compressImageFile(file, maxDim = 1280, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("ไม่สามารถอ่านไฟล์รูปภาพได้"));
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onerror = () => reject(new Error("ไฟล์รูปภาพไม่ถูกต้อง"));
+            img.onload = () => {
+                let w = img.width;
+                let h = img.height;
+                if (w > maxDim || h > maxDim) {
+                    if (w >= h) {
+                        h = Math.round((h * maxDim) / w);
+                        w = maxDim;
+                    } else {
+                        w = Math.round((w * maxDim) / h);
+                        h = maxDim;
+                    }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                const mimeType = 'image/jpeg';
+                const dataUrl = canvas.toDataURL(mimeType, quality);
+                const base64 = dataUrl.split(',')[1];
+                resolve({ name: file.name, mimeType, base64, dataUrl });
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+window.handleMaintenancePhotoSelect = async function(e) {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    const maxPhotos = 5;
+    const remaining = maxPhotos - pendingMaintPhotos.length;
+    if (remaining <= 0) {
+        alert(`แนบรูปได้สูงสุด ${maxPhotos} รูปต่อรายการครับ`);
+        e.target.value = '';
+        return;
+    }
+
+    const toProcess = files.slice(0, remaining);
+    if (files.length > remaining) {
+        alert(`แนบรูปได้สูงสุด ${maxPhotos} รูป ระบบจะเลือกเพิ่มให้ ${remaining} รูปแรกครับ`);
+    }
+
+    for (const file of toProcess) {
+        if (!file.type.startsWith('image/')) continue;
+        try {
+            const compressed = await compressImageFile(file);
+            pendingMaintPhotos.push(compressed);
+        } catch (err) {
+            console.warn("Image compress error:", err);
+        }
+    }
+    e.target.value = '';
+    renderMaintenancePhotoPreviews();
+};
+
+window.removeMaintenancePhoto = function(idx) {
+    pendingMaintPhotos.splice(idx, 1);
+    renderMaintenancePhotoPreviews();
+};
+
+function renderMaintenancePhotoPreviews() {
+    const container = document.getElementById('maint-photo-preview');
+    if (!container) return;
+    if (!pendingMaintPhotos.length) {
+        container.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+    }
+    container.classList.remove('hidden');
+    container.innerHTML = pendingMaintPhotos.map((p, idx) => `
+        <div class="relative group rounded-lg overflow-hidden border border-gray-200 aspect-square bg-gray-100">
+            <img src="${p.dataUrl}" alt="preview" class="w-full h-full object-cover">
+            <button type="button" onclick="removeMaintenancePhoto(${idx})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 hover:bg-red-700 text-white text-[10px] flex items-center justify-center shadow" title="ลบรูปนี้">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+    `).join('');
+}
+
+window.openMaintenancePhotoModal = function(encodedUrls, encodedTitle) {
+    const modal = document.getElementById('maint-photo-modal');
+    const body = document.getElementById('maint-photo-modal-body');
+    const titleEl = document.getElementById('maint-photo-modal-title');
+    if (!modal || !body) return;
+
+    let urls = [];
+    try { urls = JSON.parse(decodeURIComponent(encodedUrls)); } catch(e) {}
+    const title = encodedTitle ? decodeURIComponent(encodedTitle) : 'รูปภาพงานซ่อมบำรุง';
+    if (titleEl) titleEl.textContent = title;
+
+    body.innerHTML = urls.map((url, idx) => {
+        const match = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+        const fileId = match ? match[1] : null;
+        const previewSrc = fileId ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000` : url;
+        return `
+            <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm flex flex-col">
+                <div class="aspect-video bg-slate-100 flex items-center justify-center overflow-hidden">
+                    <img src="${previewSrc}" alt="รูปงานซ่อม ${idx + 1}" class="w-full h-full object-contain" loading="lazy" onerror="this.parentElement.innerHTML='<div class=\\'text-xs text-gray-400 p-4 text-center\\'><i class=\\'fa-solid fa-image text-2xl mb-1 block\\'></i>คลิกเปิดดูใน Google Drive ด้านล่าง</div>'">
+                </div>
+                <div class="p-2.5 flex justify-between items-center bg-white border-t border-gray-100 text-xs">
+                    <span class="font-semibold text-gray-700">รูปที่ ${idx + 1}</span>
+                    <a href="${url}" target="_blank" rel="noopener noreferrer" class="text-sky-600 hover:text-sky-800 font-medium inline-flex items-center gap-1">
+                        <i class="fa-solid fa-up-right-from-square"></i> เปิดใน Google Drive
+                    </a>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    setTimeout(() => modal.classList.remove('opacity-0'), 20);
+};
+
+window.closeMaintenancePhotoModal = function() {
+    const modal = document.getElementById('maint-photo-modal');
+    if (!modal) return;
+    modal.classList.add('opacity-0');
+    setTimeout(() => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }, 200);
+};
+
 window.openMaintenanceModal = function(prefillPlate) {
     const modal = document.getElementById('maint-modal');
     if (!modal) return;
@@ -1543,8 +1694,10 @@ window.openMaintenanceModal = function(prefillPlate) {
     const todayYMD = toBangkokYMD(new Date());
     const dateInput = document.getElementById('maint-date');
 
-    // Reset fields
+    // Reset fields & pending photos
     document.getElementById('maint-form')?.reset();
+    pendingMaintPhotos = [];
+    renderMaintenancePhotoPreviews();
     if (dateInput) dateInput.value = todayYMD;
 
     if (prefillPlate) {
@@ -1571,8 +1724,11 @@ window.submitMaintenanceForm = async function(e) {
     e.preventDefault();
     const btn = document.getElementById('btn-submit-maint');
     const originalText = btn ? btn.innerHTML : '';
+    const hasPhotos = pendingMaintPhotos.length > 0;
     if (btn) {
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังบันทึก...';
+        btn.innerHTML = hasPhotos
+            ? `<i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังอัปโหลดรูป (${pendingMaintPhotos.length}) และบันทึก...`
+            : '<i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังบันทึก...';
         btn.disabled = true;
     }
 
@@ -1590,6 +1746,12 @@ window.submitMaintenanceForm = async function(e) {
 
     const id = "MNT-" + new Date().getFullYear() + String(new Date().getMonth()+1).padStart(2, '0') + "-" + Math.random().toString(36).substring(2, 6).toUpperCase();
 
+    const imagesPayload = pendingMaintPhotos.map(p => ({
+        name: p.name,
+        mimeType: p.mimeType,
+        base64: p.base64
+    }));
+
     const newEntry = {
         "รหัสรายการ": id,
         "วันที่เข้าซ่อม": serviceDate,
@@ -1602,14 +1764,9 @@ window.submitMaintenanceForm = async function(e) {
         "ค่าใช้จ่าย": Number(cost),
         "ผู้ส่งซ่อม": requester,
         "สถานะ": status,
-        "หมายเหตุ/เลขที่ใบเสร็จ": notes
+        "หมายเหตุ/เลขที่ใบเสร็จ": notes,
+        "รูปภาพประกอบ": ""
     };
-
-    // Optimistic Cache update
-    appState.maintenance.unshift(newEntry);
-    try { localStorage.setItem('sis_maintenance', JSON.stringify(appState.maintenance)); } catch(err){}
-    appState.renderMaintenance();
-    closeMaintenanceModal();
 
     // Async Google Apps Script sync
     const payload = {
@@ -1625,19 +1782,40 @@ window.submitMaintenanceForm = async function(e) {
         garage: garage,
         cost: cost,
         requester: requester,
-        notes: notes
+        notes: notes,
+        images: imagesPayload
     };
 
     try {
-        await fetch(GOOGLE_SCRIPT_URL, {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
             method: "POST",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify(payload)
         });
-        alert("✅ บันทึกงานซ่อมบำรุงเรียบร้อยแล้ว และส่งแจ้งเตือนเข้า Telegram แล้วครับ");
+        let resData = {};
+        try { resData = await res.json(); } catch(parseErr) {}
+        if (resData && Array.isArray(resData.imageUrls) && resData.imageUrls.length > 0) {
+            newEntry["รูปภาพประกอบ"] = resData.imageUrls.join("\n");
+        }
+
+        appState.maintenance.unshift(newEntry);
+        try { localStorage.setItem('sis_maintenance', JSON.stringify(appState.maintenance)); } catch(err){}
+        appState.renderMaintenance();
+        pendingMaintPhotos = [];
+        renderMaintenancePhotoPreviews();
+        closeMaintenanceModal();
+
+        const photoMsg = (resData.imageUrls && resData.imageUrls.length > 0)
+            ? ` (อัปโหลดรูปเข้า Google Drive แล้ว ${resData.imageUrls.length} รูป)`
+            : '';
+        alert(`✅ บันทึกงานซ่อมบำรุงเรียบร้อยแล้ว${photoMsg} และส่งแจ้งเตือนเข้า Telegram แล้วครับ`);
     } catch(err) {
         console.warn("Maintenance submit error:", err);
-        alert("บันทึกข้อมูลในเครื่องเรียบร้อยแล้ว (จะซิงค์กับเซิร์ฟเวอร์เมื่อมีการเชื่อมต่อ)");
+        appState.maintenance.unshift(newEntry);
+        try { localStorage.setItem('sis_maintenance', JSON.stringify(appState.maintenance)); } catch(e2){}
+        appState.renderMaintenance();
+        closeMaintenanceModal();
+        alert("บันทึกข้อมูลในเครื่องเรียบร้อยแล้ว (ไม่สามารถติดต่อเซิร์ฟเวอร์เพื่ออัปโหลดรูปได้ในขณะนี้)");
     } finally {
         if (btn) {
             btn.innerHTML = originalText;

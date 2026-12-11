@@ -1,12 +1,20 @@
 # SIS Car Booking System
-**Version:** v.2026.12.03.1325
-**Last Updated:** 2026-12-03 13:25:00+07:00
+**Version:** v.2026.12.11.0905
+**Last Updated:** 2026-12-11 09:05:00+07:00
 **Live Website (GitHub Pages):** [https://plapongpumpuy-alt.github.io/SIS-Car-Booking-System/](https://plapongpumpuy-alt.github.io/SIS-Car-Booking-System/)
 
 ## Overview
 Welcome to the SIS Car Booking System. This document serves as the main user manual and work log.
 
 ## Work Log / Changelog
+- **2026-12-11 09:05**: Maintenance History Photo Upload & Google Drive Integration (`v.2026.12.11.0905`):
+  - **Google Drive Storage (`google-apps-script/Code.gs`)**:
+    - Configured `MAINT_PHOTO_FOLDER_ID = "1QLZG8FrN-IJS5Os4otwUDLYhPxarfho1"` (`Car booking program > รูปงานซ่อม`).
+    - Added `uploadMaintenancePhotos()` to decode Base64 images, save them into the target Google Drive folder with structured filenames (`MNT-ID_Plate_Index.jpg`), set link-viewable permissions, and store URLs in the auto-provisioned `รูปภาพประกอบ` column (`ensureMaintenancePhotoColumn()`).
+    - Included attached photo links in Telegram maintenance notifications.
+  - **Frontend Upload & Gallery (`index.html`, `assets/js/app.js`)**:
+    - Added multi-image upload dropzone (up to 5 images per record) with client-side `<canvas>` compression (`max 1280px`, JPEG quality `0.78`) and thumbnail preview/removal inside `#maint-modal`.
+    - Added `รูปภาพ` column in the Maintenance History table and a built-in Photo Gallery Modal (`#maint-photo-modal`) with Google Drive previews and direct external links.
 - **2026-12-03 13:25**: Code Audit Fixes, Multi-Lane Timeline Stacking & Version Sync (`v.2026.12.03.1325`):
   - **Booking Form Reset (`#btn-reset` & `resetBookingFormUI`)**:
     - Wired event listener for the "ล้างข้อมูล" button and post-submit cleanup to reset form inputs, hide employee/vehicle info cards, clear validation alerts, and reset all Live Preview (`#pv-*`) fields cleanly.
